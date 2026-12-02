@@ -86,7 +86,7 @@ function animarNumero(el, valor, decimales = 0) {
   const t0 = performance.now();
   const paso = (t) => {
     if (el._anim !== id) return;
-    const k = Math.min(1, (t - t0) / 450);
+    const k = Math.max(0, Math.min(1, (t - t0) / 450));   // el primer cuadro puede llegar antes que t0
     const e = 1 - Math.pow(1 - k, 3);
     el.textContent = fmt(desde + (valor - desde) * e, decimales);
     if (k < 1) requestAnimationFrame(paso);

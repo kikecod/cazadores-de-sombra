@@ -1,0 +1,1 @@
+matplotlib>=3.7  # solo para figuras.py; el modelo usa la biblioteca estándar

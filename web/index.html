@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cazadores de Sombra</title>
+  <meta name="description" content="Simulación por autómatas celulares de la búsqueda de sombra en una plaza. Modelo en Python, visualización 3D con sombras en tiempo real.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f6cbd'/%3E%3Ccircle cx='21' cy='11' r='5' fill='%23ffd166'/%3E%3Cpath d='M5 26c4-7 9-9 13-9s6 2 9 9z' fill='%23ffffff' opacity='.9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/estilos.css">
+  <script>
+    // Tema guardado antes de pintar (evita parpadeo)
+    try { const t = localStorage.getItem('cds-tema'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+</head>
+<body>
+  <div class="mica" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <!-- ============ Barra de título ============ -->
+  <header class="titlebar">
+    <div class="marca">
+      <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="var(--brand)"/>
+        <circle cx="21.5" cy="10.5" r="4.6" fill="#ffd166"/>
+        <path d="M9 25v-6.5a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        <path d="M4.5 25.5h23" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".75"/>
+        <path d="M11 25.5c2-2.8 5.5-4 9.5-3.6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".45"/>
+      </svg>
+      <div>
+        <h1>Cazadores de Sombra</h1>
+        <p>Autómata celular · Simulación de Sistemas · Parcial 3</p>
+      </div>
+    </div>
+
+    <nav class="pivot" role="tablist" aria-label="Secciones">
+      <button role="tab" aria-selected="true" aria-controls="vista-sim" id="tab-sim">
+        <svg viewBox="0 0 20 20"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h11A1.5 1.5 0 0 1 17 4.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 12.5zM7 17h6M10 14v3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M8.5 6.5v4l3.5-2z" fill="currentColor"/></svg>
+        Simulación
+      </button>
+      <button role="tab" aria-selected="false" aria-controls="vista-exp" id="tab-exp">
+        <svg viewBox="0 0 20 20"><path d="M3 16.5h14M5.5 13.5v-4M10 13.5V5M14.5 13.5v-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Experimentos
+      </button>
+      <button role="tab" aria-selected="false" aria-controls="vista-modelo" id="tab-modelo">
+        <svg viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5z M12 3v3h3M7.5 10h5M7.5 13h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Modelo
+      </button>
+    </nav>
+
+    <div class="titlebar-acciones">
+      <span class="etiqueta-python" title="Cada generación se calcula en Python (modelo.py)">
+        <span class="punto-vivo" id="punto-conexion"></span> Modelo Python
+      </span>
+      <button class="btn-icono" id="btn-tema" aria-label="Cambiar tema claro/oscuro" title="Tema claro / oscuro">
+        <svg class="i-sol" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="i-luna" viewBox="0 0 20 20"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= SIMULACIÓN ================= -->
+    <section class="vista vista-sim" id="vista-sim" role="tabpanel" aria-labelledby="tab-sim">
+
+      <!-- Panel de configuración -->
+      <aside class="panel panel-config" aria-label="Configuración">
+        <div class="seccion">
+          <h2 class="titulo-seccion">Configuración experimental</h2>
+          <div class="tarjetas-exp" id="tarjetas-exp" role="radiogroup" aria-label="Experimento"></div>
+        </div>
+
+        <div class="seccion">
+          <div class="campo">
+            <div class="campo-cabecera">
+              <label for="prob">Probabilidad de llegada</label>
+              <output id="prob-valor" class="valor-chip">1.0</output>
+            </div>
+            <input type="range" id="prob" min="0" max="1" step="0.1" value="1" class="slider">
+            <div class="chips">
+              <button class="chip" data-prob="0.5">Moderada · 0.5</button>
+              <button class="chip" data-prob="1">Alta · 1.0</button>
+            </div>
+          </div>
+          <div class="campo">
+            <div class="campo-cabecera"><label for="semilla">Semilla aleatoria</label></div>
+            <div class="grupo-entrada">
+              <input type="number" id="semilla" min="0" max="1000" value="42" class="entrada">
+              <button class="btn-icono btn-borde" id="btn-dado" title="Semilla al azar" aria-label="Semilla al azar">
+                <svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="7.3" cy="7.3" r="1.1" fill="currentColor"/><circle cx="12.7" cy="12.7" r="1.1" fill="currentColor"/><circle cx="10" cy="10" r="1.1" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="seccion">
+          <h2 class="titulo-seccion">Control</h2>
+          <div class="botones">
+            <button class="btn btn-primario btn-ancho" id="btn-play">
+              <svg class="i-play" viewBox="0 0 20 20"><path d="M6.5 4.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L7.7 3.9a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>
+              <svg class="i-pausa" viewBox="0 0 20 20"><rect x="5" y="4" width="3.4" height="12" rx="1" fill="currentColor"/><rect x="11.6" y="4" width="3.4" height="12" rx="1" fill="currentColor"/></svg>
+              <span>Iniciar</span>
+            </button>
+            <button class="btn" id="btn-paso" title="Avanzar una generación (15 min)">
+              <svg viewBox="0 0 20 20"><path d="M4.5 5.2v9.6a.7.7 0 0 0 1.1.6l7-4.8a.7.7 0 0 0 0-1.2l-7-4.8a.7.7 0 0 0-1.1.6zM15 4.5v11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Siguiente
+            </button>
+            <button class="btn" id="btn-setup" title="Reiniciar con la configuración actual">
+              <svg viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.5v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Inicializar
+            </button>
+          </div>
+          <div class="campo">
+            <div class="campo-cabecera"><label>Velocidad</label></div>
+            <div class="segmentado" id="velocidad" role="radiogroup" aria-label="Velocidad">
+              <button data-v="0.5">0.5×</button><button data-v="1" aria-pressed="true">1×</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="seccion">
+          <h2 class="titulo-seccion">Visualización</h2>
+          <div class="segmentado segmentado-grande" id="modo-vista" role="radiogroup" aria-label="Vista">
+            <button data-vista="3d" aria-pressed="true">
+              <svg viewBox="0 0 20 20"><path d="M10 2.8 16.5 6.5v7L10 17.2 3.5 13.5v-7zM3.5 6.5 10 10l6.5-3.5M10 10v7.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+              3D realista
+            </button>
+            <button data-vista="2d">
+              <svg viewBox="0 0 20 20"><path d="M3.5 3.5h13v13h-13zM3.5 8h13M3.5 12h13M8 3.5v13M12 3.5v13" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              2D celular
+            </button>
+          </div>
+          <label class="switch"><input type="checkbox" id="sw-tinte" checked><span class="switch-pista"></span><span>Resaltar celdas de sombra del modelo</span></label>
+          <label class="switch"><input type="checkbox" id="sw-calor" checked><span class="switch-pista"></span><span>Anillo de índice de calor</span></label>
+          <label class="switch"><input type="checkbox" id="sw-rotar"><span class="switch-pista"></span><span>Rotación automática de cámara</span></label>
+        </div>
+
+        <div class="seccion seccion-final">
+          <div class="pastillas">
+            <span>20 × 20 celdas</span><span>Von Neumann</span><span>Síncrono por fases</span><span>10 subpasos / gen.</span><span>10:00 – 16:00</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Escenario -->
+      <section class="escenario" id="escenario" aria-label="Plaza simulada">
+        <div class="lienzo" id="lienzo3d"></div>
+        <canvas class="lienzo" id="lienzo2d" hidden></canvas>
+
+        <div class="hud hud-reloj">
+          <div class="reloj-icono" id="hud-icono-sol" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </div>
+          <div>
+            <div class="reloj-hora" id="hud-hora">10:00</div>
+            <div class="reloj-fase" id="hud-fase">Mañana · sol al este</div>
+          </div>
+        </div>
+
+        <div class="hud hud-estado">
+          <span class="insignia" id="hud-gen">Generación 0 / 24</span>
+          <span class="insignia insignia-estado" id="hud-estado"><i></i>Listo</span>
+        </div>
+
+        <div class="hud hud-camara" id="hud-camara">
+          <button class="btn-hud" data-cam="perspectiva" title="Vista 3/4">
+            <svg viewBox="0 0 20 20"><path d="M10 2.8 16.5 6.5v7L10 17.2 3.5 13.5v-7zM3.5 6.5 10 10l6.5-3.5M10 10v7.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="btn-hud" data-cam="superior" title="Vista superior">
+            <svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg>
+          </button>
+          <button class="btn-hud" data-cam="lateral" title="Vista a ras de suelo">
+            <svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 16.5v-3.2a3.5 3.5 0 0 1 7 0v3.2M3 16.5h14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <div class="brujula" id="brujula" title="Norte">
+            <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-opacity=".25"/><path d="M20 5 24 20H16z" fill="#d13438"/><path d="M20 35 16 20h8z" fill="currentColor" opacity=".45"/><text x="20" y="13.5" text-anchor="middle" font-size="7" font-weight="700" fill="#fff">N</text></svg>
+          </div>
+        </div>
+
+        <div class="hud hud-leyenda" id="leyenda">
+          <button class="leyenda-titulo" id="btn-leyenda" aria-expanded="true">Estados celulares
+            <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul>
+            <li><i style="--c: rgb(238 218 170)"></i>0 · Suelo al sol</li>
+            <li><i style="--c: rgb(130 155 180)"></i>1 · Suelo en sombra</li>
+            <li><i style="--c: rgb(220 70 55)"></i>2 · Persona al sol</li>
+            <li><i style="--c: rgb(55 120 210)"></i>3 · Persona en sombra</li>
+            <li><i style="--c: rgb(45 130 70)"></i>4 · Árbol</li>
+            <li><i style="--c: rgb(65 71 80)"></i>5 · Edificio</li>
+            <li><b>+</b>Entrada de visitantes</li>
+          </ul>
+        </div>
+
+        <div class="hud hud-linea" aria-label="Línea de tiempo de la jornada">
+          <div class="linea-fases">
+            <span style="--a:0;--b:6">Mañana</span><span style="--a:6;--b:14">Mediodía</span><span style="--a:14;--b:24">Tarde</span>
+          </div>
+          <div class="linea-pista"><div class="linea-progreso" id="linea-progreso"></div><div class="linea-cursor" id="linea-cursor"></div></div>
+          <div class="linea-horas" id="linea-horas"></div>
+        </div>
+
+        <div class="cargando" id="cargando"><div class="anillo-carga"></div><span>Cargando modelo…</span></div>
+      </section>
+
+      <!-- Panel de indicadores -->
+      <aside class="panel panel-metricas" aria-label="Indicadores">
+        <div class="seccion">
+          <h2 class="titulo-seccion">Indicadores</h2>
+          <div class="exito-tarjeta">
+            <svg class="medidor" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="26" class="medidor-fondo"/>
+              <circle cx="32" cy="32" r="26" class="medidor-valor" id="medidor-exito"/>
+            </svg>
+            <div>
+              <div class="kpi-etiqueta">Visitas exitosas</div>
+              <div class="kpi-grande"><span id="k-tasa_exito">0</span><small>%</small></div>
+              <div class="kpi-nota"><span id="k-completadas2">0</span> completadas · <span id="k-abandonos2">0</span> abandonos</div>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><div class="kpi-etiqueta"><i class="dot dot-tinta"></i>Presentes</div><div class="kpi-valor" id="k-presentes">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta"><i class="dot dot-sol"></i>Al sol</div><div class="kpi-valor" id="k-personas_sol">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta"><i class="dot dot-sombra"></i>En sombra</div><div class="kpi-valor" id="k-personas_sombra">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta">Celdas sombreadas</div><div class="kpi-valor" id="k-sombra_total">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta">Ocupación de sombra</div><div class="kpi-valor"><span id="k-uso_sombra">0</span><small>%</small></div></div>
+            <div class="kpi"><div class="kpi-etiqueta">Total de visitantes</div><div class="kpi-valor" id="k-ingresadas">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta"><i class="dot dot-comp"></i>Completadas</div><div class="kpi-valor" id="k-completadas">0</div></div>
+            <div class="kpi"><div class="kpi-etiqueta"><i class="dot dot-sol"></i>Abandonos por calor</div><div class="kpi-valor" id="k-abandonos">0</div></div>
+          </div>
+        </div>
+
+        <div class="seccion">
+          <div class="grafico-tarjeta">
+            <h3>Ocupación de la plaza</h3>
+            <div class="grafico-caja"><canvas id="g-ocupacion" aria-label="Personas presentes, al sol y en sombra por generación" role="img"></canvas></div>
+          </div>
+          <div class="grafico-tarjeta">
+            <h3>Resultados de las visitas</h3>
+            <div class="grafico-caja"><canvas id="g-resultados" aria-label="Visitantes ingresados, completados y abandonos acumulados" role="img"></canvas></div>
+          </div>
+          <div class="grafico-tarjeta">
+            <h3>Disponibilidad de sombra</h3>
+            <div class="grafico-caja"><canvas id="g-sombra" aria-label="Celdas sombreadas totales y ocupadas" role="img"></canvas></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ================= EXPERIMENTOS ================= -->
+    <section class="vista vista-exp" id="vista-exp" role="tabpanel" aria-labelledby="tab-exp" hidden>
+      <div class="exp-cabecera tarjeta">
+        <div class="exp-texto">
+          <h2>Ejecutar todos los experimentos</h2>
+          <p>Cinco configuraciones × <b id="exp-n">10</b> réplicas con las semillas 101–110, igual que el procedimiento <code>ejecutar-experimentos</code> de NetLogo. Los resultados se exportan en CSV con el mismo formato.</p>
+        </div>
+        <div class="exp-controles">
+          <div class="campo">
+            <div class="campo-cabecera"><label>Afluencia</label></div>
+            <div class="segmentado" id="exp-prob" role="radiogroup" aria-label="Afluencia">
+              <button data-prob="0.5">Moderada · 0.5</button>
+              <button data-prob="1" aria-pressed="true">Alta · 1.0</button>
+            </div>
+          </div>
+          <div class="campo">
+            <div class="campo-cabecera"><label for="exp-replicas">Réplicas</label></div>
+            <input type="number" id="exp-replicas" class="entrada entrada-corta" min="2" max="100" value="10">
+          </div>
+          <button class="btn btn-primario" id="btn-experimentos">
+            <svg viewBox="0 0 20 20"><path d="M6.5 4.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L7.7 3.9a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>
+            Ejecutar experimentos
+          </button>
+        </div>
+      </div>
+
+      <div class="exp-vacio tarjeta" id="exp-vacio">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 40h32M13 33V22M21 33V12M29 33V18M37 33v-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <p>Elige la afluencia y presiona <b>Ejecutar experimentos</b>. Las 50 réplicas tardan unos segundos.</p>
+      </div>
+
+      <div class="exp-resultados" id="exp-resultados" hidden>
+        <div class="exp-meta" id="exp-meta"></div>
+        <div class="exp-rejilla">
+          <div class="tarjeta exp-tabla-tarjeta">
+            <h3>Resumen por configuración <small>media ± desviación estándar</small></h3>
+            <div class="tabla-contenedor"><table class="tabla" id="exp-tabla"></table></div>
+            <div class="exp-descargas">
+              <a class="btn" href="api/csv/Resumen_replicas.csv" download="Resumen_replicas.csv">
+                <svg viewBox="0 0 20 20"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 15.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Resumen_replicas.csv
+              </a>
+              <a class="btn" href="api/csv/Evolucion_replicas.csv" download="Evolucion_replicas.csv">
+                <svg viewBox="0 0 20 20"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 15.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Evolucion_replicas.csv
+              </a>
+            </div>
+          </div>
+          <div class="tarjeta">
+            <h3>Visitas exitosas (%) <small id="exp-comparacion-nota">Python vs. NetLogo</small></h3>
+            <div class="grafico-caja grafico-alto"><canvas id="g-exp-exito" role="img" aria-label="Porcentaje de visitas exitosas por configuración"></canvas></div>
+          </div>
+          <div class="tarjeta">
+            <h3>Abandonos por calor acumulados <small>promedio de réplicas</small></h3>
+            <div class="grafico-caja grafico-alto"><canvas id="g-exp-abandonos" role="img" aria-label="Abandonos acumulados promedio por generación"></canvas></div>
+          </div>
+          <div class="tarjeta">
+            <h3>Personas en sombra <small>promedio de réplicas</small></h3>
+            <div class="grafico-caja grafico-alto"><canvas id="g-exp-sombra" role="img" aria-label="Personas en sombra promedio por generación"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MODELO ================= -->
+    <section class="vista vista-modelo" id="vista-modelo" role="tabpanel" aria-labelledby="tab-modelo" hidden>
+      <article class="documento">
+        <header class="doc-hero tarjeta">
+          <span class="sobretitulo">Pregunta central</span>
+          <h2>¿Cómo influye la distribución espacial de los árboles en la permanencia de las personas en una plaza expuesta al calor?</h2>
+          <p>Los árboles y edificios generan sombras que cambian con la fase solar. Los visitantes ingresan, buscan sombra, acumulan o reducen su índice de calor y se retiran al completar la visita o al superar su tolerancia térmica.</p>
+        </header>
+
+        <div class="doc-rejilla">
+          <section class="tarjeta">
+            <h3>Espacio celular</h3>
+            <ul class="lista">
+              <li>Cuadrícula de 20 × 20 (400 celdas), bordes fijos.</li>
+              <li>Cuatro accesos, uno por lado.</li>
+              <li>Cuatro edificios de 6 celdas (24 en total).</li>
+              <li>Actualización síncrona por fases; comportamiento estocástico.</li>
+            </ul>
+          </section>
+          <section class="tarjeta">
+            <h3>Estados celulares</h3>
+            <ul class="lista lista-estados">
+              <li><i style="--c: rgb(238 218 170)"></i>0 · Suelo al sol</li>
+              <li><i style="--c: rgb(130 155 180)"></i>1 · Suelo en sombra</li>
+              <li><i style="--c: rgb(220 70 55)"></i>2 · Persona al sol</li>
+              <li><i style="--c: rgb(55 120 210)"></i>3 · Persona en sombra</li>
+              <li><i style="--c: rgb(45 130 70)"></i>4 · Árbol</li>
+              <li><i style="--c: rgb(65 71 80)"></i>5 · Edificio</li>
+            </ul>
+          </section>
+          <section class="tarjeta">
+            <h3>Vecindades</h3>
+            <p><b>Von Neumann</b> para el movimiento y para la onda de atracción hacia la sombra libre.</p>
+            <p><b>Direccional</b> para la sombra en la mañana (sol al este) y en la tarde (sol al oeste): edificios hasta 3 celdas, árboles hasta 2. Al <b>mediodía</b>, sombra a distancia 1 (Von Neumann).</p>
+          </section>
+          <section class="tarjeta">
+            <h3>Tiempo</h3>
+            <p>Jornada de 10:00 a 16:00 dividida en 24 generaciones de 15 minutos. Cada generación tiene 10 oportunidades de movimiento y de actualización térmica. El umbral de calor es 40 unidades internas (C = 4).</p>
+          </section>
+          <section class="tarjeta doc-ancho">
+            <h3>Reglas de transición</h3>
+            <ol class="lista lista-numerada">
+              <li>Árboles y edificios permanecen fijos.</li>
+              <li>Las sombras se actualizan según la fase solar.</li>
+              <li>Los visitantes ingresan por los cuatro accesos libres con probabilidad <i>p</i>.</li>
+              <li>Quien está al sol se mueve hacia la sombra libre más cercana siguiendo el campo de atracción.</li>
+              <li>Quien está en sombra permanece mientras siga sombreado.</li>
+              <li>Dos personas no ocupan la misma celda.</li>
+              <li>Los conflictos de movimiento se resuelven al azar.</li>
+              <li>El calor sube 1 al sol y baja 1 en sombra por subpaso.</li>
+              <li>Abandona la plaza quien alcanza el umbral térmico.</li>
+              <li>La visita se completa al cumplir su duración (4 a 12 generaciones).</li>
+            </ol>
+          </section>
+          <section class="tarjeta doc-ancho doc-nota">
+            <h3>Sobre las sombras 3D</h3>
+            <p>La vista 3D usa un sol direccional con sombras proyectadas en tiempo real. Su posición sigue las fases del modelo: en la mañana el sol está al este a 45°, por eso los edificios de 3 pisos proyectan exactamente 3 celdas de sombra y los árboles 2. Al mediodía está casi en el cenit y en la tarde al oeste. El tinte azul del suelo marca las celdas que el modelo considera en sombra, que son las que determinan el comportamiento.</p>
+            <p>Limitaciones del modelo: geometría simplificada de sombras e índice térmico abstracto. No contempla temperatura real, humedad, viento ni la fisiología individual.</p>
+          </section>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

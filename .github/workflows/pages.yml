@@ -1,0 +1,44 @@
+# Publica la página en GitHub Pages en cada push a main.
+# En Pages no hay servidor Python: la página carga modelo.py y experimentos.py
+# y los ejecuta en el navegador con Pyodide (web/js/motor_python.js).
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar el sitio
+        run: |
+          mkdir -p _site/py
+          cp -r web/. _site/
+          cp modelo.py experimentos.py _site/py/
+          cp -r referencia_netlogo _site/py/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: despliegue
+        uses: actions/deploy-pages@v4
